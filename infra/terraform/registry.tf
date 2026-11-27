@@ -1,7 +1,4 @@
 # How Rag Lab's image gets into the registry and out to the home GPU cluster. The image stays private.
-#
-# After apply, write the cluster's pull secret once (git-ignored; kustomize turns it into a Kubernetes Secret):
-#   terraform output -raw home_cluster_pull_dockerconfigjson > ../../k8s/acr-pull.dockerconfigjson
 
 data "azurerm_client_config" "current" {}
 
@@ -85,9 +82,10 @@ resource "azurerm_container_registry_token_password" "home_cluster_pull" {
   password1 {}
 }
 
-output "home_cluster_pull_dockerconfigjson" {
-  sensitive = true
-  value = jsonencode({
+# A Docker config for the cluster's image pulls (the token name is the username); secrets.tf hands it to the deploy
+# job as ACR_PULL_DOCKERCONFIGJSON.
+locals {
+  home_cluster_pull_dockerconfigjson = jsonencode({
     auths = {
       (data.azurerm_container_registry.shared.login_server) = {
         username = azurerm_container_registry_token.home_cluster_pull.name

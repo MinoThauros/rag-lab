@@ -3,4 +3,3 @@ node_modules/
 out/
 data/*.pdf
 .terraform/
-k8s/acr-pull.dockerconfigjson
