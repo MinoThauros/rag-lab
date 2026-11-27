@@ -1,0 +1,10 @@
+node_modules
+web/node_modules
+web/dist
+.env
+.env.*
+data
+evals
+docs
+out
+.git
