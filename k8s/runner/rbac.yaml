@@ -1,0 +1,40 @@
+# What a deploy job may do: create or update the app's Deployment, Service and two Secrets in namespace rag-lab, and
+# watch the rollout. Nothing cluster-wide, no other namespace: a job can't touch vLLM or the runner itself.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: runner
+  namespace: rag-lab-ci
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: deployer
+  namespace: rag-lab
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "update", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["services", "secrets"]
+    verbs: ["get", "list", "create", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: runner-deployer
+  namespace: rag-lab
+subjects:
+  - kind: ServiceAccount
+    name: runner
+    namespace: rag-lab-ci
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: deployer

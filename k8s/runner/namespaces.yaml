@@ -1,0 +1,10 @@
+# rag-lab: where the app runs (../rag-lab.yaml). rag-lab-ci: where its deploy runner runs.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rag-lab
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rag-lab-ci

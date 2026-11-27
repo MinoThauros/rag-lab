@@ -1,0 +1,59 @@
+# Builds the chat app image, pushes it to the Azure registry tagged with the commit, and deploys it to the home GPU
+# cluster. Push-based, without anything reaching into the box: the deploy job runs on Rag Lab's own runner inside the
+# cluster (k8s/runner), which asks GitHub for jobs. The Azure identity, its push permission, these repository
+# variables and both secrets are declared in infra/terraform, which trusts pushes to main only.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write # the OIDC token Azure accepts
+  contents: read
+
+# One deploy at a time, in order: a later push waits instead of racing an earlier one.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - run: az acr login --name "${{ vars.ACR_NAME }}"
+      - uses: docker/setup-buildx-action@v3
+      # linux/amd64: the home box's architecture.
+      - run: >
+          docker buildx build --platform linux/amd64 --push
+          --tag "${{ vars.ACR_NAME }}.azurecr.io/rag-lab:${{ github.sha }}" .
+
+  deploy:
+    needs: image
+    runs-on: [self-hosted, home5070ti]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-kubectl@v5
+      # kubectl acts as the runner's ServiceAccount (in-cluster config), which may only change namespace rag-lab.
+      # `create --dry-run=client -o yaml | apply` creates the Secret the first time and updates it after.
+      - name: Write the app's two Secrets
+        env:
+          RAG_LAB_ENV: ${{ secrets.RAG_LAB_ENV }}
+          ACR_PULL: ${{ secrets.ACR_PULL_DOCKERCONFIGJSON }}
+        run: |
+          kubectl -n rag-lab create secret generic rag-lab-env --from-env-file=<(printf '%s\n' "$RAG_LAB_ENV") \
+            --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n rag-lab create secret generic acr-pull --type=kubernetes.io/dockerconfigjson \
+            --from-file=.dockerconfigjson=<(printf '%s' "$ACR_PULL") --dry-run=client -o yaml | kubectl apply -f -
+      # Render k8s/, fill the image tag with this commit, apply: the template in git never changes.
+      - name: Apply and roll out
+        run: |
+          kubectl kustomize k8s | sed -e "s|DEPLOY_IMAGE_TAG|${GITHUB_SHA}|" | kubectl apply -f -
+          kubectl -n rag-lab rollout status deployment/rag-lab --timeout=5m

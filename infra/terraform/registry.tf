@@ -13,7 +13,7 @@ resource "azurerm_resource_group" "rag_lab" {
   location = "eastus2"
 }
 
-# Push: the image workflow signs in as this identity with GitHub's OIDC token, so no Azure secret is stored. Only
+# Push: the deploy workflow's image job signs in as this identity with GitHub's OIDC token, so no Azure secret is stored. Only
 # pushes from main are trusted.
 resource "azurerm_user_assigned_identity" "ci" {
   name                = "rag-lab-ci"

@@ -1,0 +1,13 @@
+# Rag Lab's deploy runner on the home GPU cluster: GitHub's Actions runner agent, registered to this repository only.
+# It asks GitHub for jobs (outbound only; nothing reaches into the box) and runs the workflow's deploy job here, where
+# kubectl reaches the cluster. Its ServiceAccount can change objects in namespace rag-lab and nothing else.
+#
+# Applied once by hand to bootstrap (a runner can't deploy itself the first time), after creating its token Secret:
+#   kubectl -n rag-lab-ci create secret generic github-runner --from-literal=pat=<fine-grained token>
+#   kubectl apply -k k8s/runner
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespaces.yaml
+  - rbac.yaml
+  - runner.yaml

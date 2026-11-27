@@ -1,0 +1,43 @@
+# One ephemeral runner: it registers, runs a single job, exits, and Kubernetes restarts the container from a clean
+# image, which registers again. So no job sees files left by the previous one.
+#
+# Registering needs a short-lived token that only the GitHub API hands out; the Secret github-runner holds a
+# fine-grained personal access token limited to this repository (Administration: read and write) to ask for it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: runner
+  namespace: rag-lab-ci
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: runner }
+  template:
+    metadata:
+      labels: { app: runner }
+    spec:
+      serviceAccountName: runner # kubectl in a job uses this identity automatically (in-cluster config)
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true # the image's `runner` user
+      containers:
+        - name: runner
+          image: ghcr.io/actions/actions-runner:2.338.2
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              token=$(curl -fsSL -X POST \
+                -H "Authorization: Bearer $GITHUB_PAT" -H "Accept: application/vnd.github+json" \
+                https://api.github.com/repos/MinoThauros/rag-lab/actions/runners/registration-token \
+                | sed -n 's/.*"token": *"\([^"]*\)".*/\1/p')
+              ./config.sh --unattended --ephemeral --replace \
+                --url https://github.com/MinoThauros/rag-lab --token "$token" \
+                --name "home5070ti-$HOSTNAME" --labels home5070ti
+              exec ./run.sh
+          env:
+            - name: GITHUB_PAT
+              valueFrom: { secretKeyRef: { name: github-runner, key: pat } }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 1Gi }

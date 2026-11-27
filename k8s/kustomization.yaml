@@ -1,12 +1,12 @@
 # Rag Lab on the home GPU cluster (home5070ti), in its own namespace. It answers with the vLLM Service the cluster
 # already runs (vllm.inference.svc), which is declared elsewhere; nothing here touches it.
 #
-# Applied only by Rag Lab's own pipeline: it renders this folder, replaces DEPLOY_IMAGE_TAG with the commit's SHA and
-# applies the result. The two Secrets the Deployment reads (rag-lab-env, acr-pull) are created by that pipeline too,
-# so neither is in this public repo.
+# Applied only by Rag Lab's own pipeline (the deploy job, on the runner in runner/): it renders this folder, replaces
+# DEPLOY_IMAGE_TAG with the commit's SHA and applies the result. The two Secrets the Deployment reads (rag-lab-env,
+# acr-pull) are created by that job from GitHub secrets, so neither is in this repo. The namespace itself comes from
+# runner/, since the job may only act inside it.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: rag-lab
 resources:
-  - namespace.yaml
   - rag-lab.yaml
