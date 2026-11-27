@@ -2,9 +2,11 @@
 # It asks GitHub for jobs (outbound only; nothing reaches into the box) and runs the workflow's deploy job here, where
 # kubectl reaches the cluster. Its ServiceAccount can change objects in namespace rag-lab and nothing else.
 #
-# Applied once by hand to bootstrap (a runner can't deploy itself the first time), after creating its token Secret:
-#   kubectl -n rag-lab-ci create secret generic github-runner --from-literal=pat=<fine-grained token>
+# Bootstrap, once (a runner can't deploy itself the first time). Apply this folder, then hand the runner a one-time
+# registration token straight from GitHub to the cluster (your gh login asks for it; nothing is printed or stored):
 #   kubectl apply -k k8s/runner
+#   gh api -X POST repos/MinoThauros/rag-lab/actions/runners/registration-token -q .token | kubectl -n rag-lab-ci \
+#     create secret generic github-runner-registration --from-file=token=/dev/stdin
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

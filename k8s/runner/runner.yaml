@@ -1,8 +1,20 @@
-# One ephemeral runner: it registers, runs a single job, exits, and Kubernetes restarts the container from a clean
-# image, which registers again. So no job sees files left by the previous one.
+# Rag Lab's runner: registers with GitHub once, then keeps its own credentials on a small volume, so restarts never
+# need a token again. Registering takes a one-time registration token (it expires within an hour and can only add a
+# runner to this repository), handed over in the Secret github-runner-registration by the bootstrap command in
+# kustomization.yaml. After the first registration that Secret is no longer read.
 #
-# Registering needs a short-lived token that only the GitHub API hands out; the Secret github-runner holds a
-# fine-grained personal access token limited to this repository (Administration: read and write) to ask for it.
+# The runner's own credentials can only take jobs for this repository. It is not ephemeral: jobs share its work
+# folder, and actions/checkout gives each job a clean copy of the repo.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: runner-state
+  namespace: rag-lab-ci
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: { storage: 16Mi }
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -10,6 +22,7 @@ metadata:
   namespace: rag-lab-ci
 spec:
   replicas: 1
+  strategy: { type: Recreate } # one registered identity, one volume: never two at once
   selector:
     matchLabels: { app: runner }
   template:
@@ -30,17 +43,27 @@ spec:
           args:
             - |
               set -euo pipefail
-              token=$(curl -fsSL -X POST \
-                -H "Authorization: Bearer $GITHUB_PAT" -H "Accept: application/vnd.github+json" \
-                https://api.github.com/repos/MinoThauros/rag-lab/actions/runners/registration-token \
-                | sed -n 's/.*"token": *"\([^"]*\)".*/\1/p')
-              ./config.sh --unattended --ephemeral --replace \
-                --url https://github.com/MinoThauros/rag-lab --token "$token" \
-                --name "home5070ti-$HOSTNAME" --labels home5070ti
+              files=".runner .credentials .credentials_rsaparams"
+              if [ -f /state/.runner ]; then
+                for f in $files; do cp "/state/$f" .; done
+              elif [ -n "${REGISTRATION_TOKEN:-}" ]; then
+                ./config.sh --unattended --replace --url https://github.com/MinoThauros/rag-lab \
+                  --token "$REGISTRATION_TOKEN" --name home5070ti --labels home5070ti
+                for f in $files; do cp "$f" /state/; done
+              else
+                echo "Not registered yet: create the Secret github-runner-registration (see k8s/runner/kustomization.yaml)."
+                exit 1
+              fi
               exec ./run.sh
           env:
-            - name: GITHUB_PAT
-              valueFrom: { secretKeyRef: { name: github-runner, key: pat } }
+            - name: REGISTRATION_TOKEN
+              valueFrom:
+                secretKeyRef: { name: github-runner-registration, key: token, optional: true }
+          volumeMounts:
+            - { name: state, mountPath: /state }
           resources:
             requests: { cpu: 100m, memory: 256Mi }
             limits: { memory: 1Gi }
+      volumes:
+        - name: state
+          persistentVolumeClaim: { claimName: runner-state }
