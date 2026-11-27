@@ -1,0 +1,56 @@
+# The chat app: API and web UI in one process, on port 3100.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: rag-lab }
+  template:
+    metadata:
+      labels: { app: rag-lab }
+    spec:
+      automountServiceAccountToken: false # it never calls the Kubernetes API
+      # Off so Kubernetes doesn't inject <SERVICE>_PORT-style variables into the app's environment: the cluster's
+      # vLLM crash loop came from exactly that (VLLM_PORT, see interview-prep lab/scenarios).
+      enableServiceLinks: false
+      imagePullSecrets:
+        - name: acr-pull # the registry token that can only read rag-lab
+      securityContext:
+        runAsNonRoot: true # the image runs as `node`
+      containers:
+        - name: rag-lab
+          image: tdfworkspaces.azurecr.io/rag-lab:DEPLOY_IMAGE_TAG
+          ports:
+            - { containerPort: 3100, name: http }
+          env:
+            # Answers come from the cluster's vLLM, through its Service name.
+            - { name: QWEN_BASE_URL, value: "http://vllm.inference.svc:8000/v1" }
+            - { name: QWEN_MODEL, value: qwen35-base }
+            - { name: AZURE_OPENAI_EMBEDDING_DEPLOYMENT, value: text-embedding-3-large }
+          envFrom:
+            # SUPABASE_URL, SUPABASE_SECRET_KEY, SUPABASE_PUBLISHABLE_KEY, AZURE_OPENAI_ENDPOINT,
+            # AZURE_OPENAI_API_KEY, OWNER_ID
+            - secretRef: { name: rag-lab-env }
+          # No health route: / serves the UI, which proves the process is up and listening.
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rag-lab
+spec:
+  selector: { app: rag-lab }
+  ports:
+    - { port: 3100, targetPort: http, name: http }
