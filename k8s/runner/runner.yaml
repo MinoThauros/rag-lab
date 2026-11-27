@@ -47,8 +47,11 @@ spec:
               if [ -f /state/.runner ]; then
                 for f in $files; do cp "/state/$f" .; done
               elif [ -n "${REGISTRATION_TOKEN:-}" ]; then
+                # The bootstrap pipes `gh … -q .token`, which ends with a newline; a token with one is refused as an
+                # HTTP header ("New-line characters are not allowed in header values").
+                token=$(printf '%s' "$REGISTRATION_TOKEN" | tr -d '\r\n ')
                 ./config.sh --unattended --replace --url https://github.com/MinoThauros/rag-lab \
-                  --token "$REGISTRATION_TOKEN" --name home5070ti --labels home5070ti
+                  --token "$token" --name home5070ti --labels home5070ti
                 for f in $files; do cp "$f" /state/; done
               else
                 echo "Not registered yet: create the Secret github-runner-registration (see k8s/runner/kustomization.yaml)."
