@@ -17,8 +17,10 @@ spec:
       enableServiceLinks: false
       imagePullSecrets:
         - name: acr-pull # the registry token that can only read rag-lab
+      # The image's USER is `node` by name; Kubernetes needs the number to enforce non-root.
       securityContext:
-        runAsNonRoot: true # the image runs as `node`
+        runAsNonRoot: true
+        runAsUser: 1000 # node
       containers:
         - name: rag-lab
           image: tdfworkspaces.azurecr.io/rag-lab:DEPLOY_IMAGE_TAG

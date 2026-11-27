@@ -18,8 +18,11 @@ spec:
     spec:
       serviceAccountName: runner # kubectl in a job uses this identity automatically (in-cluster config)
       enableServiceLinks: false
+      # The image names its user (`runner`) rather than a number, so Kubernetes can only enforce non-root with the
+      # numeric id: without runAsUser the container is refused ("image has non-numeric user").
       securityContext:
-        runAsNonRoot: true # the image's `runner` user
+        runAsNonRoot: true
+        runAsUser: 1001 # runner
       containers:
         - name: runner
           image: ghcr.io/actions/actions-runner:2.338.2
