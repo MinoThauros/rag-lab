@@ -21,12 +21,23 @@ resource "azurerm_user_assigned_identity" "ci" {
   location            = azurerm_resource_group.rag_lab.location
 }
 
+# GitHub signs this account's OIDC tokens with immutable ids in the subject (owner@id/repo@id), so a renamed or
+# recreated repository can't inherit the trust. Azure matches the subject exactly; the plain repo:owner/name form
+# fails with AADSTS700213.
+data "github_user" "owner" {
+  username = "MinoThauros"
+}
+
+data "github_repository" "rag_lab" {
+  full_name = "MinoThauros/rag-lab"
+}
+
 resource "azurerm_federated_identity_credential" "ci" {
   name                      = "github-main"
   user_assigned_identity_id = azurerm_user_assigned_identity.ci.id
   audience                  = ["api://AzureADTokenExchange"]
   issuer                    = "https://token.actions.githubusercontent.com"
-  subject                   = "repo:MinoThauros/rag-lab:ref:refs/heads/main"
+  subject                   = "repo:MinoThauros@${data.github_user.owner.id}/rag-lab@${data.github_repository.rag_lab.repo_id}:ref:refs/heads/main"
 }
 
 # AcrPush covers the whole registry: Entra identities can't be limited to one repository.
